@@ -40,7 +40,7 @@ const pad=n=>String(n).padStart(2,'0');
 const tdy=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
 const mdiff=(a,b)=>{const[y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);return(y2-y1)*12+m2-m1};
 let tab='home',mon=tdy().slice(0,7),addType='out',rst=false;
-let D={amt:'',cat:'Food',date:tdy(),note:'',goal:''};
+let selDay=null;let D={amt:'',cat:'Food',date:tdy(),note:'',goal:''};
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const $m=n=>(n<0?'-':'')+S.cur+Math.round(Math.abs(n)).toLocaleString('en-IN');
 const sum=a=>a.reduce((s,t)=>s+t.amt,0);
@@ -69,18 +69,28 @@ function home(C){
  const pct=C.safe>0?Math.min(100,C.todayOut/C.safe*100):(C.todayOut>0?100:0),over=C.todayOut>C.safe;
  const days=Array.from({length:C.dim},(_,i)=>sum(C.out.filter(t=>+t.date.slice(8)===i+1)));
  const mx=Math.max(...days,C.spendable/C.dim,1),bw=300/C.dim,al=C.spendable/C.dim;
- const bars=days.map((v,i)=>`<rect x="${i*bw+1}" y="${80-v/mx*76}" width="${Math.max(1,bw-2)}" height="${v/mx*76}" rx="2" fill="${v>al?'var(--bad)':'var(--ac)'}"/>`).join('');
+ const dd=i=>mon+'-'+pad(i+1);
+ const inc=Array.from({length:C.dim},(_,i)=>sum(C.T.filter(t=>t.type==='in'&&t.date===dd(i))));
+ if(!selDay||!selDay.startsWith(mon))selDay=C.isCur?tdy():null;
+ const H=120,bars=days.map((v,i)=>{const x=i*bw,h=v/mx*(H-14),sel=dd(i)===selDay;return `<rect x="${x}" y="0" width="${bw}" height="${H}" fill="${sel?'var(--bd)':'transparent'}" onclick="pickDay('${dd(i)}')"/><rect x="${x+1}" y="${H-h}" width="${Math.max(1,bw-2)}" height="${h}" rx="2" fill="${v>al?'var(--bad)':'var(--ac)'}" pointer-events="none"/>${inc[i]>0?`<circle cx="${x+bw/2}" cy="${H+7}" r="2.5" fill="var(--ok)" pointer-events="none"/>`:''}`}).join('');
+ const xl=[1,5,10,15,20,25,30].filter(d=>d<=C.dim).map(d=>`<text x="${(d-1)*bw+bw/2}" y="${H+19}" font-size="8" fill="var(--mu)" text-anchor="middle">${d}</text>`).join('');
+ const sd=selDay,dsp=sd?sum(C.out.filter(t=>t.date===sd)):0,drc=sd?sum(C.T.filter(t=>t.type==='in'&&t.date===sd)):0,dsv=sd?sum(C.T.filter(t=>t.type==='save'&&t.date===sd)):0,dl=sd?C.T.filter(t=>t.date===sd).sort((a,b)=>b.id-a.id):[];
+ const sdn=sd?new Date(sd+'T00:00').toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'short'}):'';
  const cat=Object.keys(CATS).map(c=>({c,v:sum(C.out.filter(t=>t.cat===c))})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
  const proj=C.isCur?C.spent/C.day*C.dim:C.spent,rec=[...C.T].sort((a,b)=>b.id-a.id).slice(0,4);
  return `<h1>💸 PocketPilot</h1>${mpick()}
- <div class="card"><div class="mu">${C.isCur?'You can spend today':'Daily budget this month'}</div><div class="big ${C.safe<0?'bad':'ok'}">${$m(C.safe)}</div>
- ${C.isCur?`<div class="bar"><i class="${over?'bad':'ok'}" style="width:${pct}%"></i></div><div class="mu">Spent today ${$m(C.todayOut)} · ${C.daysLeft} day${C.daysLeft>1?'s':''} left this month</div>`:''}
+ <div class="card"><div class="mu">${C.isCur?(over?'Over today’s limit by':'You can spend today'):'Daily budget this month'}</div><div class="big ${C.isCur?(over?'bad':'ok'):(C.safe<0?'bad':'ok')}">${C.isCur?$m(Math.abs(C.safe-C.todayOut)):$m(C.safe)}</div>
+ ${C.isCur?`<div class="bar"><i class="${over?'bad':'ok'}" style="width:${pct}%"></i></div><div class="mu">Spent ${$m(C.todayOut)} of today’s ${$m(C.safe)} limit</div>`:''}
+ <div class="mu" style="margin-top:6px">This month: <b>${$m(C.spendable-C.spent)}</b> left of ${$m(C.spendable)} · ${C.daysLeft} day${C.daysLeft>1?'s':''} to go</div>
  <button class="full" style="margin-top:12px" onclick="addType='out';go('add')">➕ Add an expense</button></div>
  <div class="grid"><div class="mini"><small>Income</small><b class="ok">${$m(C.income)}</b></div><div class="mini"><small>Spent</small><b>${$m(C.spent)}</b></div>
  <div class="mini"><small>Set aside for goals</small><b>${$m(C.R)}</b></div><div class="mini"><small>Balance left</small><b class="${C.bal<0?'bad':''}">${$m(C.bal)}</b></div></div>
  <p class="hint" style="margin-top:-4px">Balance left = income − spent − goal savings.</p>
  ${C.goals.length?`<div class="card"><h2>🐷 Goals</h2>${C.goals.map(g=>`<div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><span>${esc(g.name)}</span><span class="mu">${$m(g.saved)} / ${$m(g.target)}</span></div><div class="bar"><i class="ok" style="width:${Math.min(100,g.saved/g.target*100)}%"></i></div></div>`).join('')}</div>`:''}
- <div class="card"><h2>Daily spending</h2><svg viewBox="0 0 300 84" width="100%" role="img" aria-label="Daily spending chart">${bars}<line x1="0" x2="300" y1="${80-al/mx*76}" y2="${80-al/mx*76}" stroke="var(--ok)" stroke-dasharray="4 3"/></svg><div class="mu">Dashed line = daily allowance. Red bars = over it.</div></div>
+ <div class="card"><h2>Daily spending</h2><p class="hint" style="margin-bottom:4px">Tap any bar to see that day.</p>
+ <svg viewBox="0 0 300 142" width="100%" role="img" aria-label="Daily spending chart">${bars}<line x1="0" x2="300" y1="${H-al/mx*(H-14)}" y2="${H-al/mx*(H-14)}" stroke="var(--ok)" stroke-dasharray="4 3" pointer-events="none"/>${xl}</svg>
+ <div class="mu">Dashed line = daily limit · red = over it · green dot = money received</div>
+ <div style="margin-top:10px;border-top:1px solid var(--bd);padding-top:10px">${sd?`<b>${sdn}</b><div class="grid" style="margin:8px 0 4px;grid-template-columns:repeat(3,1fr)"><div class="mini"><small>Spent</small><b>${$m(dsp)}</b></div><div class="mini"><small>Received</small><b class="ok">${$m(drc)}</b></div><div class="mini"><small>Saved</small><b>${$m(dsv)}</b></div></div>${dl.map(txRow).join('')||'<div class="mu">No transactions this day.</div>'}`:'<div class="mu">Tap a bar to see spent, received and saved for that day.</div>'}</div></div>
  ${cat.length?`<div class="card"><h2>Where it went</h2>${cat.map(x=>`<div class="row" style="display:block;padding:4px 0"><div style="display:flex;justify-content:space-between"><span>${CATS[x.c]} ${x.c}</span><b>${$m(x.v)}</b></div><div class="bar"><i style="width:${x.v/cat[0].v*100}%"></i></div></div>`).join('')}
  <p class="hint" style="margin:6px 0 0">${proj>C.spendable?`⚠️ At this pace you’ll spend ${$m(proj)} — ${$m(proj-C.spendable)} over plan.`:`✅ On track: projected ${$m(proj)} of ${$m(C.spendable)}.`}</p></div>`:''}
  ${rec.length?`<div class="card"><h2>Recent</h2>${rec.map(txRow).join('')}</div>`:''}`}
@@ -116,8 +126,11 @@ function budget(C){
  <div class="bar"><i class="${l&&sp>l?'bad':''}" style="width:${l?Math.min(100,sp/l*100):0}%"></i></div>
  <div class="mu">${l?`<b>${$m(l/C.dim)}/day</b> · today ${$m(td)} · month ${$m(sp)} of ${$m(l)}`:'No limit set'}</div></div>`}).join('')}</div>
  <div class="card"><h2>⚙️ Settings</h2><div class="mu">Currency</div><select onchange="S.cur=this.value;save();render()">${['₹','$','€','£','AED ','SAR '].map(c=>`<option ${S.cur===c?'selected':''}>${c}</option>`).join('')}</select>
- <button class="sec full" onclick="reset()">${rst?'Tap again to erase ALL data':'Reset all data'}</button></div>`}
+ <div class="mu">Backup</div><button class="sec full" onclick="backup()">⬇️ Download backup</button><button class="sec full" style="margin-top:8px" onclick="document.getElementById('rf').click()">⬆️ Restore from backup</button><input id="rf" type="file" accept=".json,application/json" style="display:none" onchange="restore(this)"><p class="hint">Your data is saved on this phone. Download a backup now and then.</p><button class="sec full" onclick="reset()">${rst?'Tap again to erase ALL data':'Reset all data'}</button></div>`}
 function auto(sp){if(!(sp>0))return toast('Set your salary first');Object.keys(W).forEach(c=>S.limits[c]=Math.round(sp*W[c]/100));save();render()}
+function pickDay(d){const y=scrollY;selDay=d;render();scrollTo(0,y)}
+function backup(){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='pocketpilot-backup-'+tdy()+'.json';document.body.appendChild(a);a.click();a.remove();toast('Backup downloaded ✓')}
+function restore(i){const f=i.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const o=JSON.parse(r.result);if(!Array.isArray(o.tx))throw 0;S=Object.assign(def(),o);save();render();toast('Backup restored ✓')}catch(e){toast('That file isn’t a valid backup')}};r.readAsText(f)}
 function reset(){if(!rst){rst=true;render();return}S=def();save();rst=false;render();toast('Data cleared')}
 function goalsV(C){
  return `<h1>Savings goals</h1><p class="hint">When you create a goal, its monthly share is set aside and removed from your balance left.</p>
@@ -140,5 +153,6 @@ function hist(C){const L=[...C.T].sort((a,b)=>b.date.localeCompare(a.date)||b.id
  return `<h1>History</h1>${mpick()}<div class="card">${L.map(txRow).join('')||'<div class="mu">Nothing recorded this month.</div>'}</div>`}
 function delT(id){S.tx=S.tx.filter(t=>t.id!==id);save();render()}
 render();
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
 if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 </script></body></html>
