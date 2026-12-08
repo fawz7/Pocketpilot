@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><link rel="manifest" href="manifest.json"><meta name="theme-color" content="#4f46e5"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon-192.png"><title>PocketPilot – Salary & Expense Tracker</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f6f7fb;--card:#fff;--tx:#1b1f2a;--mu:#6b7280;--ac:#4f46e5;--ok:#16a34a;--bad:#dc2626;--bd:#e5e7eb;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1117;--card:#1a1d27;--tx:#eceef4;--mu:#9aa1b2;--ac:#818cf8;--ok:#4ade80;--bad:#f87171;--bd:#2a2e3b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1117;--card:#1a1d27;--tx:#eceef4;--mu:#9aa1b2;--ac:#818cf8;--ok:#4ade80;--bad:#f87171;--bd:#2a2e3b;color-scheme:dark}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+#app{max-width:560px;margin:0 auto;padding:14px 14px 96px}
+h1{font-size:22px;margin:4px 0 4px}h2{font-size:16px;margin:0 0 6px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:16px;padding:16px;margin-bottom:12px}
+.hint{color:var(--mu);font-size:13px;margin:0 0 10px}.mu{color:var(--mu);font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.mini{background:var(--card);border:1px solid var(--bd);border-radius:14px;padding:12px}
+.mini small{color:var(--mu);font-size:12px}.mini b{display:block;font-size:19px}
+.big{font-size:34px;font-weight:800;line-height:1.1}
+.bar{height:9px;border-radius:6px;background:var(--bd);overflow:hidden;margin:8px 0}.bar i{display:block;height:100%;background:var(--ac)}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.bar i.bad{background:var(--bad)}.bar i.ok{background:var(--ok)}
+input,select,button{font:inherit;color:var(--tx)}
+input,select{width:100%;box-sizing:border-box;padding:12px;border:1px solid var(--bd);border-radius:12px;background:var(--bg);margin:4px 0 10px}
+input.amt{font-size:30px;font-weight:700;text-align:center}
+button{border:0;border-radius:12px;padding:12px 16px;background:var(--ac);color:#fff;font-weight:600;cursor:pointer}
+button.sec{background:var(--bd);color:var(--tx)}button.full{width:100%}
+.seg{display:flex;gap:6px;margin-bottom:12px}.seg button{flex:1;background:var(--bd);color:var(--tx);padding:12px 4px}.seg button.on{background:var(--ac);color:#fff}
+.chips{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:10px}
+.chips button{background:var(--bg);color:var(--tx);border:2px solid var(--bd);padding:8px 2px;font-size:12px;font-weight:500}.chips button.on{border-color:var(--ac)}.chips span{display:block;font-size:22px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--bd)}.row:last-child{border:0}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:var(--card);border-top:1px solid var(--bd);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav button{flex:1;background:none;color:var(--mu);border-radius:0;padding:8px 2px;font-size:11px}nav button.on{color:var(--ac)}nav span{display:block;font-size:21px}
+#toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:10px 16px;border-radius:20px;font-size:14px;display:none;max-width:90%;z-index:9}
+.x{background:none;color:var(--mu);padding:4px 8px}.step{display:inline-block;background:var(--ac);color:#fff;border-radius:50%;width:22px;height:22px;text-align:center;font-size:13px;line-height:22px;margin-right:6px}
+</style></head><body><div id="app"></div><div id="toast"></div>
+<script>
+const CATS={Food:'🍜',Transport:'🚌','Rent & Bills':'🏠',Shopping:'🛍️',Health:'💊',Fun:'🎬',Education:'📚',Other:'📦'};
+const W={Food:25,Transport:10,'Rent & Bills':30,Shopping:10,Health:5,Fun:10,Education:5,Other:5};
+const def=()=>({cur:'₹',salary:0,goals:[],limits:{},tx:[]});
+let S;try{S=JSON.parse(localStorage.getItem('pp1'))||def()}catch(e){S=def()}
+const save=()=>{try{localStorage.setItem('pp1',JSON.stringify(S))}catch(e){}};
+const pad=n=>String(n).padStart(2,'0');
+const tdy=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const mdiff=(a,b)=>{const[y1,m1]=a.split('-').map(Number),[y2,m2]=b.split('-').map(Number);return(y2-y1)*12+m2-m1};
+let tab='home',mon=tdy().slice(0,7),addType='out',rst=false;
+let D={amt:'',cat:'Food',date:tdy(),note:'',goal:''};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const $m=n=>(n<0?'-':'')+S.cur+Math.round(Math.abs(n)).toLocaleString('en-IN');
+const sum=a=>a.reduce((s,t)=>s+t.amt,0);
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>t.style.display='none',2800)}
+function calc(){
+ const T=S.tx.filter(t=>t.date.startsWith(mon)),[y,m]=mon.split('-').map(Number),dim=new Date(y,m,0).getDate();
+ const inc=sum(T.filter(t=>t.type==='in')),out=T.filter(t=>t.type==='out');
+ const income=inc||S.salary,spent=sum(out),isCur=mon===tdy().slice(0,7),day=+tdy().slice(8);
+ const todayOut=isCur?sum(out.filter(t=>t.date===tdy())):0;
+ const goals=S.goals.filter(g=>mon>=(g.start||'0000-00')).map(g=>{
+  const all=S.tx.filter(t=>t.type==='save'&&t.goal==g.id),saved=sum(all),before=sum(all.filter(t=>t.date.slice(0,7)<mon)),thisM=sum(all.filter(t=>t.date.startsWith(mon)));
+  const ml=Math.max(1,g.deadline?mdiff(mon,g.deadline)+1:6),mt=Math.max(0,g.target-before)/ml;
+  return{...g,saved,thisM,mt,ml,rem:Math.max(0,g.target-saved),reserve:Math.max(mt,thisM),togo:Math.max(0,mt-thisM)}});
+ const R=sum(goals.map(g=>({amt:g.reserve}))),spendable=Math.max(0,income-R),daysLeft=isCur?dim-day+1:dim;
+ return{T,income,out,spent,isCur,day,dim,todayOut,goals,R,spendable,daysLeft,safe:(spendable-(spent-todayOut))/daysLeft,bal:income-spent-R}}
+function render(){
+ const C=calc();let h={home,add,budget,goals:goalsV,hist}[tab](C);
+ const nv=[['home','🏠','Home'],['add','➕','Add'],['goals','🐷','Goals'],['budget','🎯','Budget'],['hist','🧾','History']];
+ document.getElementById('app').innerHTML=h+'<nav>'+nv.map(n=>`<button class="${tab===n[0]?'on':''}" onclick="go('${n[0]}')"><span>${n[1]}</span>${n[2]}</button>`).join('')+'</nav>'}
+function go(t){tab=t;rst=false;render();scrollTo(0,0)}
+const mpick=()=>`<input type="month" value="${mon}" onchange="mon=this.value||mon;render()">`;
+function home(C){
+ if(!S.salary&&!C.income)return `<h1>👋 Welcome!</h1><p class="hint">Let’s set up in 10 seconds.</p><div class="card"><h2><span class="step">1</span>What’s your monthly salary?</h2>
+ <input id="ws" type="number" inputmode="decimal" placeholder="e.g. 30000"><button class="full" onclick="startUp()">Get started</button>
+ <p class="hint" style="margin:10px 0 0">After this you’ll see how much you can safely spend each day. You can add savings goals any time.</p></div>`;
+ const pct=C.safe>0?Math.min(100,C.todayOut/C.safe*100):(C.todayOut>0?100:0),over=C.todayOut>C.safe;
+ const days=Array.from({length:C.dim},(_,i)=>sum(C.out.filter(t=>+t.date.slice(8)===i+1)));
+ const mx=Math.max(...days,C.spendable/C.dim,1),bw=300/C.dim,al=C.spendable/C.dim;
+ const bars=days.map((v,i)=>`<rect x="${i*bw+1}" y="${80-v/mx*76}" width="${Math.max(1,bw-2)}" height="${v/mx*76}" rx="2" fill="${v>al?'var(--bad)':'var(--ac)'}"/>`).join('');
+ const cat=Object.keys(CATS).map(c=>({c,v:sum(C.out.filter(t=>t.cat===c))})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+ const proj=C.isCur?C.spent/C.day*C.dim:C.spent,rec=[...C.T].sort((a,b)=>b.id-a.id).slice(0,4);
+ return `<h1>💸 PocketPilot</h1>${mpick()}
+ <div class="card"><div class="mu">${C.isCur?'You can spend today':'Daily budget this month'}</div><div class="big ${C.safe<0?'bad':'ok'}">${$m(C.safe)}</div>
+ ${C.isCur?`<div class="bar"><i class="${over?'bad':'ok'}" style="width:${pct}%"></i></div><div class="mu">Spent today ${$m(C.todayOut)} · ${C.daysLeft} day${C.daysLeft>1?'s':''} left this month</div>`:''}
+ <button class="full" style="margin-top:12px" onclick="addType='out';go('add')">➕ Add an expense</button></div>
+ <div class="grid"><div class="mini"><small>Income</small><b class="ok">${$m(C.income)}</b></div><div class="mini"><small>Spent</small><b>${$m(C.spent)}</b></div>
+ <div class="mini"><small>Set aside for goals</small><b>${$m(C.R)}</b></div><div class="mini"><small>Balance left</small><b class="${C.bal<0?'bad':''}">${$m(C.bal)}</b></div></div>
+ <p class="hint" style="margin-top:-4px">Balance left = income − spent − goal savings.</p>
+ ${C.goals.length?`<div class="card"><h2>🐷 Goals</h2>${C.goals.map(g=>`<div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><span>${esc(g.name)}</span><span class="mu">${$m(g.saved)} / ${$m(g.target)}</span></div><div class="bar"><i class="ok" style="width:${Math.min(100,g.saved/g.target*100)}%"></i></div></div>`).join('')}</div>`:''}
+ <div class="card"><h2>Daily spending</h2><svg viewBox="0 0 300 84" width="100%" role="img" aria-label="Daily spending chart">${bars}<line x1="0" x2="300" y1="${80-al/mx*76}" y2="${80-al/mx*76}" stroke="var(--ok)" stroke-dasharray="4 3"/></svg><div class="mu">Dashed line = daily allowance. Red bars = over it.</div></div>
+ ${cat.length?`<div class="card"><h2>Where it went</h2>${cat.map(x=>`<div class="row" style="display:block;padding:4px 0"><div style="display:flex;justify-content:space-between"><span>${CATS[x.c]} ${x.c}</span><b>${$m(x.v)}</b></div><div class="bar"><i style="width:${x.v/cat[0].v*100}%"></i></div></div>`).join('')}
+ <p class="hint" style="margin:6px 0 0">${proj>C.spendable?`⚠️ At this pace you’ll spend ${$m(proj)} — ${$m(proj-C.spendable)} over plan.`:`✅ On track: projected ${$m(proj)} of ${$m(C.spendable)}.`}</p></div>`:''}
+ ${rec.length?`<div class="card"><h2>Recent</h2>${rec.map(txRow).join('')}</div>`:''}`}
+function startUp(){const v=+document.getElementById('ws').value;if(!(v>0))return toast('Enter your salary');S.salary=v;save();auto(v);toast('All set! Limits split automatically')}
+const txRow=t=>`<div class="row"><div>${t.type==='out'?CATS[t.cat]||'📦':t.type==='in'?'💰':'🐷'} ${esc(t.note||t.cat)}<div class="mu">${t.date} · ${t.cat}</div></div><div><b class="${t.type==='in'?'ok':''}">${t.type==='in'?'+':'-'}${$m(t.amt)}</b>${tab==='hist'?`<button class="x" onclick="delT(${t.id})">✕</button>`:''}</div></div>`;
+function add(C){
+ const seg=[['out','💸 Spent'],['in','💰 Got paid'],['save','🐷 Saved']].map(a=>`<button class="${addType===a[0]?'on':''}" onclick="setT('${a[0]}')">${a[1]}</button>`).join('');
+ let pick='';
+ if(addType==='out')pick=`<div class="mu">Category</div><div class="chips">${Object.keys(CATS).map(c=>`<button class="${D.cat===c?'on':''}" onclick="D.cat='${c}';render()"><span>${CATS[c]}</span>${c.split(' ')[0]}</button>`).join('')}</div>`;
+ if(addType==='save')pick=S.goals.length?`<div class="mu">Which goal?</div><select onchange="D.goal=this.value">${S.goals.map(g=>`<option value="${g.id}" ${D.goal==g.id?'selected':''}>${esc(g.name)}</option>`).join('')}</select>`:'<p class="hint">You have no goals yet. <a href="#" onclick="go(\'goals\');return false" style="color:var(--ac)">Create one →</a></p>';
+ return `<h1>Add</h1><p class="hint">What happened? Pick one, enter the amount, done.</p><div class="card"><div class="seg">${seg}</div>
+ <input class="amt" type="number" inputmode="decimal" value="${D.amt}" oninput="D.amt=this.value" placeholder="${S.cur}0">${pick}
+ <div class="mu">Date</div><input type="date" value="${D.date}" oninput="D.date=this.value"><input value="${esc(D.note)}" oninput="D.note=this.value" placeholder="Note (optional)">
+ <button class="full" onclick="addTx()">Save</button></div>`}
+function setT(t){addType=t;if(t==='save'&&!D.goal&&S.goals[0])D.goal=S.goals[0].id;render()}
+function push(t){S.tx.push({id:Date.now()+Math.random(),...t});save()}
+function addTx(){
+ const a=parseFloat(D.amt);if(!(a>0))return toast('Enter an amount first');
+ if(addType==='save'&&!D.goal)return toast('Pick a goal');
+ const date=D.date||tdy();push({type:addType,amt:a,cat:addType==='out'?D.cat:addType==='in'?'Salary':'Savings',date,note:D.note,goal:addType==='save'?D.goal:null});
+ mon=date.slice(0,7);D.amt='';D.note='';const C=calc();let m='Saved ✓';
+ if(addType==='out'&&C.isCur&&date===tdy())m=C.safe>0&&C.todayOut>C.safe?`Over today’s limit by ${$m(C.todayOut-C.safe)}`:`Saved ✓ · ${$m(C.safe-C.todayOut)} left today`;
+ tab='home';render();toast(m)}
+function budget(C){
+ const L=sum(Object.values(S.limits).map(a=>({amt:a}))),df=C.spendable-L,lp=C.spendable>0?Math.min(100,L/C.spendable*100):(L>0?100:0);
+ return `<h1>Budget</h1><p class="hint">Set your salary, then split it across categories to get a daily allowance for each.</p>
+ <div class="card"><h2><span class="step">1</span>Monthly salary</h2><input type="number" inputmode="decimal" value="${S.salary||''}" placeholder="e.g. 30000" onchange="S.salary=+this.value||0;save();render()">
+ <div class="mu">After goal savings (${$m(C.R)}), you can spend <b>${$m(C.spendable)}</b> this month.</div></div>
+ <div class="card" style="position:sticky;top:0;z-index:5"><div style="display:flex;justify-content:space-between"><span class="mu">Total budget</span><b>${$m(C.spendable)}</b></div><div style="display:flex;justify-content:space-between"><span class="mu">Your limits add up to</span><b>${$m(L)}</b></div><div class="bar"><i class="${df<0?'bad':'ok'}" style="width:${lp}%"></i></div><b class="${df<0?'bad':'ok'}">${df<0?`⚠️ Over budget by ${$m(-df)}`:df===0?'✅ Fully allocated':`${$m(df)} still unallocated`}</b></div>
+ <div class="card"><h2><span class="step">2</span>Split it by category</h2><button class="full sec" onclick="auto(${C.spendable})">✨ Auto-split for me</button>
+ <p class="hint" style="margin-top:8px">Or type your own monthly limit for each:</p>${Object.keys(CATS).map(c=>{const l=S.limits[c]||0,sp=sum(C.out.filter(t=>t.cat===c)),td=sum(C.out.filter(t=>t.cat===c&&t.date===tdy()));
+ return `<div style="margin-bottom:10px"><div class="row" style="border:0"><span>${CATS[c]} ${c}</span><input style="width:110px;margin:0" type="number" value="${l||''}" placeholder="0" onchange="S.limits['${c}']=+this.value||0;save();render()"></div>
+ <div class="bar"><i class="${l&&sp>l?'bad':''}" style="width:${l?Math.min(100,sp/l*100):0}%"></i></div>
+ <div class="mu">${l?`<b>${$m(l/C.dim)}/day</b> · today ${$m(td)} · month ${$m(sp)} of ${$m(l)}`:'No limit set'}</div></div>`}).join('')}</div>
+ <div class="card"><h2>⚙️ Settings</h2><div class="mu">Currency</div><select onchange="S.cur=this.value;save();render()">${['₹','$','€','£','AED ','SAR '].map(c=>`<option ${S.cur===c?'selected':''}>${c}</option>`).join('')}</select>
+ <button class="sec full" onclick="reset()">${rst?'Tap again to erase ALL data':'Reset all data'}</button></div>`}
+function auto(sp){if(!(sp>0))return toast('Set your salary first');Object.keys(W).forEach(c=>S.limits[c]=Math.round(sp*W[c]/100));save();render()}
+function reset(){if(!rst){rst=true;render();return}S=def();save();rst=false;render();toast('Data cleared')}
+function goalsV(C){
+ return `<h1>Savings goals</h1><p class="hint">When you create a goal, its monthly share is set aside and removed from your balance left.</p>
+ ${C.goals.map(g=>{const p=g.target?Math.min(100,g.saved/g.target*100):0;
+ return `<div class="card"><div class="row" style="border:0;padding:0"><b>🎯 ${esc(g.name)}</b><button class="x" onclick="delG(${g.id})">✕</button></div>
+ <div class="bar"><i class="ok" style="width:${p}%"></i></div><div>${$m(g.saved)} of ${$m(g.target)} <span class="mu">(${Math.round(p)}%)</span></div>
+ <div class="mu">${g.rem>0?`Set aside ${$m(g.mt)}/month · ${g.ml} month${g.ml>1?'s':''} left`:'🎉 Goal reached!'}</div>
+ ${g.rem>0?`<div style="display:flex;gap:8px;margin-top:10px"><input id="c${g.id}" type="number" inputmode="decimal" placeholder="Amount" style="margin:0"><button onclick="contrib(${g.id},+document.getElementById('c${g.id}').value)">Add</button></div>
+ ${g.togo>0?`<button class="sec full" style="margin-top:8px" onclick="contrib(${g.id},${Math.ceil(g.togo)})">Add this month’s share (${$m(g.togo)})</button>`:'<div class="mu ok" style="margin-top:6px">✓ This month’s share is done</div>'}`:''}</div>`}).join('')||''}
+ <div class="card"><h2>➕ New goal</h2><input id="gn" placeholder="Goal name (Laptop, Trip, Emergency fund…)" oninput="gp()"><input id="gt" type="number" inputmode="decimal" placeholder="Target amount" oninput="gp()">
+ <div class="mu">Reach it in how many months?</div><input id="gm" type="number" inputmode="numeric" value="6" oninput="gp()"><div id="gpv" class="hint"></div><button class="full" onclick="addG()">Create goal</button></div>`}
+function gp(){const t=+document.getElementById('gt').value,m=Math.max(1,+document.getElementById('gm').value||1);document.getElementById('gpv').textContent=t>0?`You’ll set aside ${$m(t/m)} every month. Your balance left drops by that amount.`:''}
+function addG(){const n=document.getElementById('gn').value.trim(),t=+document.getElementById('gt').value,m=Math.max(1,Math.round(+document.getElementById('gm').value||1));
+ if(!n||!(t>0))return toast('Add a name and target');
+ const d=new Date();d.setMonth(d.getMonth()+m-1);const start=tdy().slice(0,7);
+ S.goals.push({id:Date.now(),name:n,target:t,start,deadline:d.getFullYear()+'-'+pad(d.getMonth()+1)});save();mon=start;render();toast('Goal created · monthly share set aside ✓')}
+function contrib(id,a){if(!(a>0))return toast('Enter an amount');push({type:'save',amt:a,cat:'Savings',date:tdy(),note:'',goal:id});mon=tdy().slice(0,7);render();toast('Added to goal ✓')}
+function delG(id){S.goals=S.goals.filter(g=>g.id!==id);S.tx=S.tx.filter(t=>t.goal!=id);save();render()}
+function hist(C){const L=[...C.T].sort((a,b)=>b.date.localeCompare(a.date)||b.id-a.id);
+ return `<h1>History</h1>${mpick()}<div class="card">${L.map(txRow).join('')||'<div class="mu">Nothing recorded this month.</div>'}</div>`}
+function delT(id){S.tx=S.tx.filter(t=>t.id!==id);save();render()}
+render();
+if("serviceWorker"in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+</script></body></html>
